@@ -15,7 +15,41 @@ jobs:
 
       - name: Build Unsigned App
         run: |
-          mkdir -p build
+          rm -rf build Payload Soma.ipa ExportOptions.plist archive.xcarchive
+          cat << 'EOF' > ExportOptions.plist
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key>
+            <string>development</string>
+            <key>signingStyle</key>
+            <string>manual</string>
+            <key>compileBitcode</key>
+            <false/>
+          </dict>
+          </plist>
+          EOF
+
+          xcodebuild \
+            -project Soma.xcodeproj \
+            -scheme Soma \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$(pwd)/archive.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_IDENTITY="" \
+            archive || true
+
+          if [ -d "archive.xcarchive/Products/Applications/Soma.app" ]; then
+            mkdir -p Payload
+            cp -r archive.xcarchive/Products/Applications/Soma.app Payload/
+            zip -r Soma.ipa Payload
+            exit 0
+          fi
+
           xcodebuild \
             -project Soma.xcodeproj \
             -scheme Soma \
@@ -26,17 +60,15 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_IDENTITY="" \
-            AD_HOC_CODE_SIGNING_ALLOWED=YES \
-            clean build
+            build
 
-      - name: Package IPA
-        run: |
           mkdir -p Payload
-          cp -r build/*.app Payload/
+          cp -r build/Soma.app Payload/
           zip -r Soma.ipa Payload
 
       - name: Upload IPA Artifact
         uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: Soma-IPA
           path: Soma.ipa
